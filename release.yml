@@ -1,0 +1,61 @@
+name: Build installers
+# Runs when you press "Run workflow" on the Actions page, or when a version tag (v1.0.1 …) is pushed.
+# Signing turns itself on when the secrets described in README.md are present; without them the installers are
+# still built, just unsigned (users see the "unknown publisher" warnings).
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Build, sign, notarize and upload (Mac)
+        run: npx electron-builder --mac --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Build, sign and upload (Windows)
+        shell: bash
+        run: |
+          if [ -n "$AZURE_CLIENT_ID" ]; then
+            npx electron-builder --win --publish always \
+              -c.win.azureSignOptions.publisherName="$AZURE_PUBLISHER_NAME" \
+              -c.win.azureSignOptions.endpoint="$AZURE_ENDPOINT" \
+              -c.win.azureSignOptions.codeSigningAccountName="$AZURE_ACCOUNT_NAME" \
+              -c.win.azureSignOptions.certificateProfileName="$AZURE_PROFILE_NAME"
+          else
+            npx electron-builder --win --publish always
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_PUBLISHER_NAME: ${{ secrets.AZURE_PUBLISHER_NAME }}
+          AZURE_ENDPOINT: ${{ secrets.AZURE_ENDPOINT }}
+          AZURE_ACCOUNT_NAME: ${{ secrets.AZURE_ACCOUNT_NAME }}
+          AZURE_PROFILE_NAME: ${{ secrets.AZURE_PROFILE_NAME }}
